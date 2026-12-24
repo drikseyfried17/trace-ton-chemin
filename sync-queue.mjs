@@ -13,10 +13,23 @@ function tx(db,mode,fn){
   try{const r=fn(t.objectStore('operations'));r.onsuccess=()=>{value=r.result;};}catch(e){t.abort();reject(e);}
  });
 }
+export function nextExpectedVersion(jobs,payload){
+ const previous=jobs.filter(j=>j.payload.p_id===payload.p_id).at(-1);
+ const expected=previous?previous.payload.p_expected_version+1:payload.p_expected_version;
+ if(!Number.isSafeInteger(expected)||expected<0)throw new Error('invalid version');
+ return expected;
+}
 export async function enqueue(db,owner,payload){
- if(!owner||!payload?.p_id||!Number.isInteger(payload.p_expected_version))throw new Error('invalid operation');
+ if(!owner||!payload?.p_id||!Number.isSafeInteger(payload.p_expected_version)||payload.p_expected_version<0)throw new Error('invalid operation');
  const operationId=crypto.randomUUID();
- await tx(db,'readwrite',s=>s.add({owner,operationId,payload:structuredClone(payload),createdAt:Date.now()}));
+ const copy=structuredClone(payload);
+ await new Promise((resolve,reject)=>{
+  const t=db.transaction('operations','readwrite'),s=t.objectStore('operations');
+  let failure;
+  t.oncomplete=()=>resolve();t.onabort=()=>reject(failure||t.error||new Error('queue aborted'));
+  const r=s.index('owner').getAll(owner);
+  r.onsuccess=()=>{try{copy.p_expected_version=nextExpectedVersion(r.result,copy);s.add({owner,operationId,payload:copy,createdAt:Date.now()});}catch(e){failure=e;t.abort();}};
+ });
  return operationId;
 }
 export function pending(db,owner){if(!owner)throw new Error('owner required');return tx(db,'readonly',s=>s.index('owner').getAll(owner));}
@@ -29,7 +42,7 @@ export async function drain(db,owner,send,currentOwner){
   try{result=await send({...job.payload,p_operation:job.operationId},owner);}catch(e){return {status:'pending',error:String(e)};}
   if(currentOwner()!==owner)return {status:'account_changed'};
   if(result?.error)return {status:'pending',error:result.error.message||String(result.error)};
-  if(!Number.isSafeInteger(result?.data)||result.data<1)return {status:'pending',error:'invalid acknowledgement'};
+  if(!Number.isSafeInteger(result?.data)||result.data!==job.payload.p_expected_version+1)return {status:'pending',error:'invalid acknowledgement'};
   await tx(db,'readwrite',s=>s.delete(job.sequence));
  }
  return {status:'complete'};
