@@ -42,11 +42,11 @@ export async function drain(db,owner,send,currentOwner){
   let result;
   try{result=await send({...job.payload,p_operation:job.operationId},owner);}catch(e){return {status:'pending',error:String(e)};}
   if(currentOwner()!==owner)return {status:'account_changed'};
-  if(result?.error)return {status:'pending',error:result.error.message||String(result.error)};
+  if(result?.error){const message=result.error.message||String(result.error);return {status:/conflict|version mismatch|stale/i.test(message)?'conflict':'pending',error:message};}
   if(!Number.isSafeInteger(result?.data)||result.data!==job.payload.p_expected_version+1)return {status:'pending',error:'invalid acknowledgement'};
   await acknowledgeActivity(db,owner,job,result.data);
  }
- return {status:'complete'};
+ return {status:(await pending(db,owner)).length?'pending':'complete'};
 }
 
 export function commitLocalActivity(db,owner,snapshot,payload,expectedLocalRevision){
