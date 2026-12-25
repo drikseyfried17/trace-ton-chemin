@@ -12,6 +12,6 @@ export async function connectCarnet(client,owner,currentOwner){
    const model=restoreModel(data);
    await controller.initialize(model.db,model.periodVersions);
   }
-  check();return controller;
+  check();return Object.assign(controller,{pull:()=>controller.refresh(async()=>{check();const {data:session,error:authError}=await client.auth.getSession();if(authError||session?.session?.user?.id!==owner)throw Error('session mismatch');const {data,error}=await client.rpc('read_carnet');check();if(error||!data||!['activities','months','recovery'].every(k=>Array.isArray(data[k])))throw Error(error?.message||'invalid remote carnet');const local=await controller.read();return restoreModel(data,local?.snapshot?.name||'');})});
  }catch(e){controller.close();throw e;}
 }
