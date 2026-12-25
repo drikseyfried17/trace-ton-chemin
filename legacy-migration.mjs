@@ -10,7 +10,11 @@ export async function migrateLegacy(client,owner,raw,archiveId){
  if(error)return {status:'blocked',message:error.message};
  const {data:after,error:afterError}=await client.auth.getSession();
  if(afterError||after?.session?.user?.id!==owner)return {status:'verify_required'};
- return {status:'verify_required',receipt:data,expected:{activities:model.activities.length,minutes:model.activities.reduce((n,a)=>n+(a.minutes??0),0),months:model.months.length,recovery:model.recovery.length}};
+ const {data:snapshot,error:readError}=await client.rpc('read_carnet');
+ const {data:finalAuth,error:finalError}=await client.auth.getSession();
+ if(readError||finalError||finalAuth?.session?.user?.id!==owner)return {status:'verify_required',receipt:data};
+ const verification=verifyMigration(raw,snapshot);
+ return {status:verification.ok?'verified':'verify_required',verification,receipt:data,expected:{activities:model.activities.length,minutes:model.activities.reduce((n,a)=>n+(a.minutes??0),0),months:model.months.length,recovery:model.recovery.length}};
 }
 
 function canonical(x){if(Array.isArray(x))return x.map(canonical);if(x&&typeof x==='object')return Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])]));return x;}
