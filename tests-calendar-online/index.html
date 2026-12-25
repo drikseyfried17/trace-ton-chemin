@@ -44,11 +44,12 @@ function cloudPanel(){return controller?'<section>Compte fictif connecté. <p id
 let remoteClient,remoteOwner=null,syncTimer,syncLabel='Vérification en cours…';
 function scheduleSync(delay=700){clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncTest(false),delay);}
 function showSync(label){syncLabel=label;const el=$('syncState');if(el)el.textContent=label;}
-window.addEventListener('online',()=>scheduleSync(0));window.addEventListener('focus',()=>scheduleSync());setInterval(()=>{if(controller&&navigator.onLine)scheduleSync(0)},15000);
+window.addEventListener('online',()=>{if(controller&&!remoteClient&&!saving&&!$('modal').open&&page!=='review'){controller.close();controller=null;connectTest(true);}else scheduleSync(0);});window.addEventListener('focus',()=>scheduleSync());setInterval(()=>{if(controller&&navigator.onLine)scheduleSync(0)},15000);
 async function connectTest(resume=false){
  if(controller||saving)return;
  saving=true;
  try{
+ if(resume&&!navigator.onLine){const owner=localStorage.getItem('trace-calendar-test-offline-owner');if(!owner)return;remoteOwner=owner;const {createActivityController}=await import('./activity-controller.mjs');formOperations=(await import('./form-operations.mjs')).formOperations;controller=await createActivityController({owner,currentOwner:()=>remoteOwner,send:async()=>{throw Error('offline session');}});if(!await controller.read())throw Error('Aucun carnet local');await reloadTest();page='home';showSync('Hors connexion — sauvegarde locale');render();return;}
  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
  remoteClient??=createClient('https://tecffvxmdodxbcirpnzx.supabase.co','sb_publishable_F8JJvVC0XxFm0fd4yifVmw_jIx3ivPp',{auth:{storageKey:'trace-calendar-online-test-auth'}});
  let user;if(resume){const {data,error}=await remoteClient.auth.getSession();if(error||!data?.session)return;user=data.session.user;}else{const pw=$('testpw').value;$('testpw').value='';const {data,error}=await remoteClient.auth.signInWithPassword({email:'test-sync@example.com',password:pw});if(error)throw error;user=data.user;}
@@ -57,7 +58,7 @@ async function connectTest(resume=false){
  const {connectCarnet}=await import('./remote-carnet.mjs');
  formOperations=(await import('./form-operations.mjs')).formOperations;
  controller=await connectCarnet(remoteClient,remoteOwner,()=>remoteOwner);
- await reloadTest();page='home';render();scheduleSync();
+ await reloadTest();localStorage.setItem('trace-calendar-test-offline-owner',remoteOwner);page='home';render();scheduleSync();
  }catch(e){remoteOwner=null;controller?.close();controller=null;alert('Connexion impossible : '+e.message);}
  finally{saving=false;}
 }
@@ -66,6 +67,7 @@ async function syncTest(manual=true){
  if(!controller)return;
  if(saving||$('modal').open||page==='review'){if(manual)alert('Termine la saisie avant de synchroniser.');scheduleSync(2000);return;}
  if(!navigator.onLine){showSync('Hors connexion — sauvegarde locale');return;}
+ if(!remoteClient){controller.close();controller=null;await connectTest(true);return;}
  saving=true;showSync('Synchronisation en cours…');
  try{const result=await controller.sync();const ok=result.status==='complete';const changed=ok?await controller.pull():false;await reloadTest();if(changed)render();showSync(ok?'Synchronisation terminée':result.status==='conflict'?'Conflit entre appareils : tes modifications locales sont conservées. Ne réinitialise pas ton carnet.':'Modifications locales conservées — synchronisation en attente : '+(result.error||result.status));if(manual)alert(syncLabel);}
  catch(e){showSync('Sauvegarde locale — synchronisation à réessayer');if(manual)alert(e.message);}
