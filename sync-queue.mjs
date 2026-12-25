@@ -131,3 +131,16 @@ export function rpcOperation(p){
  if(p.p_kind){const {p_expected_version,...rest}=p;return {name:'sync_period',args:{...rest,p_expected:p_expected_version}};}
  return {name:'sync_activity',args:p};
 }
+
+export function initializeRemoteCarnet(db,owner,snapshot,periodVersions){
+ if(!owner)throw Error('owner required');
+ return new Promise((resolve,reject)=>{
+  const t=db.transaction(['operations','carnets'],'readwrite'),o=t.objectStore('operations'),c=t.objectStore('carnets');let failure,inserted=false;
+  t.oncomplete=()=>resolve(inserted);t.onabort=()=>reject(failure||t.error||Error('restore aborted'));
+  const jobs=o.index('owner').count(owner);
+  jobs.onsuccess=()=>{const existing=c.get(owner);existing.onsuccess=()=>{try{
+   if(jobs.result||existing.result)return;
+   c.add({owner,snapshot:structuredClone(snapshot),periodVersions:structuredClone(periodVersions),revision:1});inserted=true;
+  }catch(e){failure=e;t.abort();}};};
+ });
+}
