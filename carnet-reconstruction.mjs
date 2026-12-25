@@ -19,3 +19,10 @@ export function findActivity(db,id){
  }
  return null;
 }
+
+export function restoreModel(snapshot,name=''){
+ const {db}=reconstructCarnet(snapshot,name),periodVersions={};
+ for(const m of snapshot.months)periodVersions['month:'+m.month]=m.version;
+ for(const r of snapshot.recovery)periodVersions['recovery:'+r.date]=r.version;
+ return {db,periodVersions};
+}
