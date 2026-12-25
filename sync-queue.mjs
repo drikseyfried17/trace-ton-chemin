@@ -61,7 +61,11 @@ export function commitLocalActivity(db,owner,snapshot,payload){
   r.onsuccess=()=>{try{
    copy.p_expected_version=nextExpectedVersion(r.result,copy);
    s.add({owner,operationId,payload:copy,createdAt:Date.now()});
-   t.objectStore('carnets').put({owner,snapshot:carnet});
+   const c=t.objectStore('carnets'),previous=c.get(owner);
+   previous.onsuccess=()=>{try{
+    if(previous.result)preserveConfirmedVersions(carnet,previous.result.snapshot);
+    c.put({owner,snapshot:carnet});
+   }catch(e){failure=e;t.abort();}};
   }catch(e){failure=e;t.abort();}};
  });
 }
@@ -94,4 +98,11 @@ export function acknowledgeActivity(db,owner,job,version){
    ops.delete(job.sequence);
   }catch(e){failure=e;t.abort();}};
  });
+}
+
+export function preserveConfirmedVersions(next,previous){
+ const versions=new Map();
+ for(const m of Object.values(previous||{}))for(const list of Object.values(m?.days||{}))for(const a of list)if(a.id&&Number.isSafeInteger(a.version))versions.set(a.id,a.version);
+ for(const m of Object.values(next||{}))for(const list of Object.values(m?.days||{}))for(const a of list)if(versions.has(a.id))a.version=Math.max(a.version??0,versions.get(a.id));
+ return next;
 }
