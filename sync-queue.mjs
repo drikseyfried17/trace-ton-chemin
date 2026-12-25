@@ -17,6 +17,7 @@ export function nextExpectedVersion(jobs,payload){
  const previous=jobs.filter(j=>j.payload.p_id===payload.p_id).at(-1);
  const expected=previous?previous.payload.p_expected_version+1:payload.p_expected_version;
  if(!Number.isSafeInteger(expected)||expected<0)throw new Error('invalid version');
+ if(payload.p_deleted&&expected===0)throw new Error('creation acknowledgement required');
  return expected;
 }
 export async function enqueue(db,owner,payload){
