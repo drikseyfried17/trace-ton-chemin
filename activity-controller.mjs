@@ -1,4 +1,4 @@
-import {openQueue,readLocalCarnet,commitLocalActivity,commitLocalBatch,drain,rpcOperation} from './sync-queue.mjs';
+import {openQueue,readLocalCarnet,commitLocalActivity,commitLocalBatch,drain,rpcOperation,initializeRemoteCarnet} from './sync-queue.mjs';
 import {activityOperation} from './activity-operation.mjs';
 // Controller for the isolated development interface; never falls back to whole-carnet writes.
 export async function createActivityController({owner,currentOwner,send}){
@@ -7,6 +7,7 @@ export async function createActivityController({owner,currentOwner,send}){
  let busy=false;
  function check(){if(currentOwner()!==owner)throw Error('account mismatch');}
  return {
+ async initialize(snapshot,periodVersions){check();if(busy)throw Error('local commit busy');busy=true;try{const inserted=await initializeRemoteCarnet(db,owner,snapshot,periodVersions);check();return inserted;}finally{busy=false;}},
  async read(){check();const record=await readLocalCarnet(db,owner);check();return record;},
  async commit({snapshot,revision,month,day,activity,deleted=false}){
   check();
