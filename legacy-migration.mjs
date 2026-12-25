@@ -36,3 +36,25 @@ export function planLegacyMerge(raw,remote){
  const periods=(source,target,dateOf,targetDate)=>source.map(a=>{const date=dateOf(a),existing=target.find(b=>targetDate(b)===date);return {date,source:a.payload,remote:existing?.payload??null,decision:!existing?'proposed_add':key(existing.payload)===key(a.payload)?'identical':'review'};});
  return {activities,months:periods(model.months,remote.months,a=>{const [y,m]=a.month.split('-');return y+'-'+m.padStart(2,'0')+'-01'},b=>b.month),recovery:periods(model.recovery,remote.recovery,a=>a.date,b=>b.date),name:model.name,archive:model.archive};
 }
+
+export function resolveMergePlan(plan,choices){
+ const additions=[],unresolved=[];
+ for(const a of plan.activities){
+  const choice=choices.activities?.[a.sourceKey]??(a.decision==='proposed_add'?'add':null);
+  if(choice==='add')additions.push(a.activity);
+  else if(choice==='keep_remote'&&a.candidates.length===1){} 
+  else unresolved.push({kind:'activity',key:a.sourceKey});
+ }
+ const periods=[];
+ for(const [kind,rows] of [['month',plan.months],['recovery',plan.recovery]])for(const a of rows){
+  if(a.decision==='identical')continue;
+  const choice=choices[kind]?.[a.date]??(a.decision==='proposed_add'?'add':null);
+  if(choice==='add'&&a.remote===null)periods.push({kind,date:a.date,payload:a.source});
+  else if(choice==='keep_remote'&&a.remote!==null){}
+  else unresolved.push({kind,key:a.date});
+ }
+ // Two source rows cannot both be matched to the same remote row.
+ const used=new Set();
+ for(const a of plan.activities)if(choices.activities?.[a.sourceKey]==='keep_remote'&&a.candidates.length===1){const id=a.candidates[0];if(used.has(id))unresolved.push({kind:'activity',key:a.sourceKey,reason:'duplicate match'});used.add(id);}
+ return {ready:unresolved.length===0,additions,periods,unresolved,archive:plan.archive};
+}
