@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {prepareLegacy} from './legacy-conversion.mjs';
+import {verifyMigration,planLegacyMerge,resolveMergePlan,parseLegacyExport} from './legacy-migration.mjs';
+import {nextLocalRevision,nextExpectedVersion} from './sync-queue.mjs';
+const raw={name:'Test','2026-12':{days:{3:[{type:0,min:60},{type:0,min:60},{type:2,min:90,b:{score:'6/4 6/3',q0:4}}]},goal:'Service',recovery:{3:{actions:['Automassage']}}}};
+const m=prepareLegacy(raw);
+assert.equal(m.issues.length,0);assert.equal(m.activities.length,3);
+const remote={activities:m.activities.map((a,i)=>({...a,id:String(i)})),months:[{month:'2026-12-01',payload:{goal:'Service'}}],recovery:m.recovery};
+assert.equal(verifyMigration(raw,remote).ok,true);
+assert.equal(verifyMigration(raw,{...remote,activities:remote.activities.slice(1)}).ok,false);
+const p=planLegacyMerge(raw,{...remote,activities:remote.activities.slice(0,1)});
+assert.equal(resolveMergePlan(p,{activities:{'2026-12/3/0':'keep_remote','2026-12/3/1':'keep_remote','2026-12/3/2':'add'}}).ready,false);
+assert.equal(resolveMergePlan(p,{activities:{'2026-12/3/0':'keep_remote','2026-12/3/1':'add','2026-12/3/2':'add'}}).ready,true);
+assert.equal(parseLegacyExport(JSON.stringify({version:3.6,carnet:raw})).summary.minutes,210);
+assert.throws(()=>parseLegacyExport('{"version":99,"carnet":{}}'));
+assert.equal(nextLocalRevision({revision:2},2),3);assert.throws(()=>nextLocalRevision({revision:3},2));
+assert.equal(nextExpectedVersion([{payload:{p_id:'a',p_expected_version:0}}],{p_id:'a',p_expected_version:0}),1);
+console.log('Regression checks passed');
