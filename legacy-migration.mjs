@@ -25,3 +25,14 @@ export function verifyMigration(raw,snapshot){
  const checks={activities:key(bag(expected))===key(bag(actual)),months:key(bag(months))===key(bag(snapshot.months.map(a=>[a.month,a.payload]))),recovery:key(bag(m.recovery.map(a=>[a.date,a.payload])))===key(bag(snapshot.recovery.map(a=>[a.date,a.payload])))};
  return {ok:Object.values(checks).every(Boolean),checks};
 }
+
+// Read-only comparison. Never infer that two identical activities are the same event.
+export function planLegacyMerge(raw,remote){
+ const model=prepareLegacy(raw);
+ if(model.issues.length||!remote||!['activities','months','recovery'].every(k=>Array.isArray(remote[k])))throw Error('invalid migration input');
+ const active=remote.activities.filter(a=>!a.deleted_at);
+ const signature=a=>key([a.date,a.type,a.minutes,a.review??{},a.mental??{}]);
+ const activities=model.activities.map(a=>({sourceKey:a.sourceKey,activity:a,candidates:active.filter(b=>signature(a)===signature(b)).map(b=>b.id),decision:active.some(b=>b.date===a.date)?'review':'proposed_add'}));
+ const periods=(source,target,dateOf,targetDate)=>source.map(a=>{const date=dateOf(a),existing=target.find(b=>targetDate(b)===date);return {date,source:a.payload,remote:existing?.payload??null,decision:!existing?'proposed_add':key(existing.payload)===key(a.payload)?'identical':'review'};});
+ return {activities,months:periods(model.months,remote.months,a=>{const [y,m]=a.month.split('-');return y+'-'+m.padStart(2,'0')+'-01'},b=>b.month),recovery:periods(model.recovery,remote.recovery,a=>a.date,b=>b.date),name:model.name,archive:model.archive};
+}
