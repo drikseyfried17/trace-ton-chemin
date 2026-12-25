@@ -62,3 +62,16 @@ export function resolveMergePlan(plan,choices){
  for(const a of plan.activities)if(choices.activities?.[a.sourceKey]==='keep_remote'&&a.candidates.length===1){const id=a.candidates[0];if(used.has(id))unresolved.push({kind:'activity',key:a.sourceKey,reason:'duplicate match'});used.add(id);}
  return {ready:unresolved.length===0,additions,periods,unresolved,archive:plan.archive};
 }
+
+// Persist the retry identifier before contacting the server; never remove the original export.
+export async function migrationTicket(owner,raw,storage){
+ if(!owner||!storage)throw Error('migration owner required');
+ const bytes=new TextEncoder().encode(key(raw));
+ const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+ const k='trace-migration-ticket:'+owner+':'+hash;
+ const existing=storage.getItem(k);
+ if(existing)return existing;
+ const id=crypto.randomUUID();storage.setItem(k,id);
+ if(storage.getItem(k)!==id)throw Error('migration ticket not persisted');
+ return id;
+}
