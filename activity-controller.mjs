@@ -1,4 +1,4 @@
-import {openQueue,readLocalCarnet,commitLocalActivity,drain} from './sync-queue.mjs';
+import {openQueue,readLocalCarnet,commitLocalActivity,drain,rpcOperation} from './sync-queue.mjs';
 import {activityOperation} from './activity-operation.mjs';
 // Controller for the isolated development interface; never falls back to whole-carnet writes.
 export async function createActivityController({owner,currentOwner,send}){
@@ -19,9 +19,18 @@ export async function createActivityController({owner,currentOwner,send}){
    return {operationId,record:await readLocalCarnet(db,owner)};
   }finally{busy=false;}
  },
+ async commitPeriod({snapshot,revision,kind,date,version,payload}){
+  check();if(busy)throw Error('local commit busy');busy=true;
+  try{
+   if(!['month','recovery'].includes(kind)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isSafeInteger(version)||version<0||!payload||typeof payload!=='object'||Array.isArray(payload))throw Error('invalid period');
+   if(kind==='month'&&!date.endsWith('-01'))throw Error('invalid month');
+   const operationId=await commitLocalActivity(db,owner,snapshot,{p_kind:kind,p_date:date,p_expected_version:version,p_payload:payload},revision);
+   check();return {operationId,record:await readLocalCarnet(db,owner)};
+  }finally{busy=false;}
+ },
  async sync(){
   check();if(busy)return {status:'busy'};busy=true;
-  try{return await drain(db,owner,async(payload,uid)=>{check();return send(payload,uid);},currentOwner);}
+  try{return await drain(db,owner,async(payload,uid)=>{check();const rpc=rpcOperation(payload);return send(rpc.args,uid,rpc.name);},currentOwner);}
   finally{busy=false;}
  },
  close(){db.close();}
