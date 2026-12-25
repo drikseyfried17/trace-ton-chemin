@@ -50,17 +50,24 @@ export async function drain(db,owner,send,currentOwner){
 }
 
 export function commitLocalActivity(db,owner,snapshot,payload,expectedLocalRevision){
- if(!owner||!operationKey(payload)||!Number.isSafeInteger(expectedLocalRevision)||expectedLocalRevision<0)throw Error('invalid operation');
- const copy=structuredClone(payload), carnet=structuredClone(snapshot), operationId=crypto.randomUUID();
+ return commitLocalBatch(db,owner,snapshot,[payload],expectedLocalRevision).then(ids=>ids[0]);
+}
+export function commitLocalBatch(db,owner,snapshot,payloads,expectedLocalRevision){
+ if(!owner||!Array.isArray(payloads)||!payloads.length||!Number.isSafeInteger(expectedLocalRevision)||expectedLocalRevision<0)throw Error('invalid operation');
+ const copies=payloads.map(p=>{operationKey(p);return structuredClone(p);}),carnet=structuredClone(snapshot),ids=copies.map(()=>crypto.randomUUID());
  return new Promise((resolve,reject)=>{
   const t=db.transaction(['operations','carnets'],'readwrite'),s=t.objectStore('operations');
   let failure;
-  t.oncomplete=()=>resolve(operationId);
+  t.oncomplete=()=>resolve(ids);
   t.onabort=()=>reject(failure||t.error||Error('local commit aborted'));
   const r=s.index('owner').getAll(owner);
   r.onsuccess=()=>{try{
-   copy.p_expected_version=nextExpectedVersion(r.result,copy);
-   s.add({owner,operationId,payload:copy,createdAt:Date.now()});
+   const jobs=r.result;
+   copies.forEach((copy,i)=>{
+    copy.p_expected_version=nextExpectedVersion(jobs,copy);
+    const job={owner,operationId:ids[i],payload:copy,createdAt:Date.now()};
+    s.add(job);jobs.push(job);
+   });
    const c=t.objectStore('carnets'),previous=c.get(owner);
    previous.onsuccess=()=>{try{
     const revision=nextLocalRevision(previous.result,expectedLocalRevision);
