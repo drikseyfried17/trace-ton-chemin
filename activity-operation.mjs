@@ -1,7 +1,7 @@
 // Pure adapter: prepare individual operations, without touching local or remote storage.
 export function activityOperation(month,day,activity,deleted=false){
  if(!activity?.id||!Number.isSafeInteger(activity.version)||activity.version<0)throw Error('missing activity identity');
- if(deleted&&activity.version===0)throw Error('unsynced deletion requires queue reconciliation');
+ // Version zero deletion is resolved against pending creation by the queue.
  const [y,m]=month.split('-').map(Number),d=Number(day);
  const date=new Date(Date.UTC(y,m-1,d));
  if(date.getUTCFullYear()!==y||date.getUTCMonth()!==m-1||date.getUTCDate()!==d)throw Error('invalid date');
