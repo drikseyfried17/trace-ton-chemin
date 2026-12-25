@@ -89,8 +89,7 @@ export function parseLegacyExport(text){
 export async function importConfirmedExport({client,owner,text,storage,controller,confirmed}){
  if(confirmed!==true)return {status:'confirmation_required'};
  const {raw,summary}=parseLegacyExport(text);
- const before=await controller.read();
- if(before?.pending?.length||before?.pendingCount>0)return {status:'local_pending'};
+ if(await controller.pendingCount()>0)return {status:'local_pending'};
  const ticket=await migrationTicket(owner,raw,storage);
  const result=await migrateLegacy(client,owner,raw,ticket);
  return {...result,summary};
