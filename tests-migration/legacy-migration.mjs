@@ -62,3 +62,25 @@ export function resolveMergePlan(plan,choices){
  for(const a of plan.activities)if(choices.activities?.[a.sourceKey]==='keep_remote'&&a.candidates.length===1){const id=a.candidates[0];if(used.has(id))unresolved.push({kind:'activity',key:a.sourceKey,reason:'duplicate match'});used.add(id);}
  return {ready:unresolved.length===0,additions,periods,unresolved,archive:plan.archive};
 }
+
+// Persist the retry identifier before contacting the server; never remove the original export.
+export async function migrationTicket(owner,raw,storage){
+ if(!owner||!storage)throw Error('migration owner required');
+ const bytes=new TextEncoder().encode(key(raw));
+ const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+ const k='trace-migration-ticket:'+owner+':'+hash;
+ const existing=storage.getItem(k);
+ if(existing)return existing;
+ const id=crypto.randomUUID();storage.setItem(k,id);
+ if(storage.getItem(k)!==id)throw Error('migration ticket not persisted');
+ return id;
+}
+
+// Only import explicit exports, never scan another account's browser storage.
+export function parseLegacyExport(text){
+ const doc=JSON.parse(text);
+ if(!doc||![1,2,3,3.1,3.2,3.3,3.4,3.5,3.6].includes(doc.version)||!doc.carnet)throw Error('Format de sauvegarde non reconnu');
+ const model=prepareLegacy(doc.carnet);
+ if(model.issues.length)throw Error('Le carnet contient des données à vérifier');
+ return {raw:model.archive,summary:{name:model.name,activities:model.activities.length,minutes:model.activities.reduce((n,a)=>n+(a.minutes??0),0),months:model.months.length,recovery:model.recovery.length}};
+}
