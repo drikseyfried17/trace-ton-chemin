@@ -144,3 +144,12 @@ export function initializeRemoteCarnet(db,owner,snapshot,periodVersions){
   }catch(e){failure=e;t.abort();}};};
  });
 }
+
+export function replaceCleanCarnet(db,owner,expected,snapshot,periodVersions){
+ return new Promise((resolve,reject)=>{
+ const t=db.transaction(['operations','carnets'],'readwrite'),o=t.objectStore('operations'),c=t.objectStore('carnets');let replaced=false;
+ t.oncomplete=()=>resolve(replaced);t.onabort=()=>reject(t.error||Error('refresh aborted'));
+ const count=o.index('owner').count(owner);
+ count.onsuccess=()=>{if(count.result)return;const r=c.get(owner);r.onsuccess=()=>{const old=r.result;if(!old||old.revision!==expected)return;if(JSON.stringify(old.snapshot)===JSON.stringify(snapshot)&&JSON.stringify(old.periodVersions)===JSON.stringify(periodVersions))return;c.put({owner,snapshot,periodVersions,revision:expected+1});replaced=true;};};
+ });
+}
