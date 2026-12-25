@@ -44,7 +44,7 @@ export async function drain(db,owner,send,currentOwner){
   if(currentOwner()!==owner)return {status:'account_changed'};
   if(result?.error)return {status:'pending',error:result.error.message||String(result.error)};
   if(!Number.isSafeInteger(result?.data)||result.data!==job.payload.p_expected_version+1)return {status:'pending',error:'invalid acknowledgement'};
-  await tx(db,'readwrite',s=>s.delete(job.sequence));
+  await acknowledgeActivity(db,owner,job,result.data);
  }
  return {status:'complete'};
 }
@@ -71,5 +71,27 @@ export function readLocalCarnet(db,owner){
   const t=db.transaction('carnets','readonly'),r=t.objectStore('carnets').get(owner);
   t.oncomplete=()=>resolve(r.result?.snapshot??null);
   t.onabort=()=>reject(t.error||Error('read aborted'));
+ });
+}
+
+export function applyAcknowledgement(snapshot,id,version){
+ for(const m of Object.values(snapshot||{})){
+  for(const list of Object.values(m?.days||{})){
+   for(const a of list)if(a.id===id)a.version=Math.max(a.version??0,version);
+  }
+ }
+ return snapshot;
+}
+export function acknowledgeActivity(db,owner,job,version){
+ if(job.owner!==owner||version!==job.payload.p_expected_version+1)throw Error('invalid acknowledgement');
+ return new Promise((resolve,reject)=>{
+  const t=db.transaction(['operations','carnets'],'readwrite'),ops=t.objectStore('operations'),c=t.objectStore('carnets');
+  let failure;
+  t.oncomplete=()=>resolve();t.onabort=()=>reject(failure||t.error||Error('acknowledgement aborted'));
+  const r=c.get(owner);
+  r.onsuccess=()=>{try{
+   if(r.result){const record=r.result;applyAcknowledgement(record.snapshot,job.payload.p_id,version);c.put(record);}
+   ops.delete(job.sequence);
+  }catch(e){failure=e;t.abort();}};
  });
 }
