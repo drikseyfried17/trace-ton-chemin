@@ -1,8 +1,8 @@
 /* V3.6.2 experimental queue. Not wired to production. */
 export function openQueue() {
  return new Promise((resolve,reject)=>{
-  const r=indexedDB.open('trace-v362-test-queue',1);
-  r.onupgradeneeded=()=>{const store=r.result.createObjectStore('operations',{keyPath:'sequence',autoIncrement:true});store.createIndex('owner','owner');store.createIndex('operation',['owner','operationId'],{unique:true});};
+  const r=indexedDB.open('trace-v362-test-queue',2);
+  r.onupgradeneeded=()=>{const db=r.result;if(!db.objectStoreNames.contains('operations')){const store=db.createObjectStore('operations',{keyPath:'sequence',autoIncrement:true});store.createIndex('owner','owner');store.createIndex('operation',['owner','operationId'],{unique:true});}if(!db.objectStoreNames.contains('carnets'))db.createObjectStore('carnets',{keyPath:'owner'});};
   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
  });
 }
@@ -47,4 +47,29 @@ export async function drain(db,owner,send,currentOwner){
   await tx(db,'readwrite',s=>s.delete(job.sequence));
  }
  return {status:'complete'};
+}
+
+export function commitLocalActivity(db,owner,snapshot,payload){
+ if(!owner||!payload?.p_id)throw Error('invalid operation');
+ const copy=structuredClone(payload), carnet=structuredClone(snapshot), operationId=crypto.randomUUID();
+ return new Promise((resolve,reject)=>{
+  const t=db.transaction(['operations','carnets'],'readwrite'),s=t.objectStore('operations');
+  let failure;
+  t.oncomplete=()=>resolve(operationId);
+  t.onabort=()=>reject(failure||t.error||Error('local commit aborted'));
+  const r=s.index('owner').getAll(owner);
+  r.onsuccess=()=>{try{
+   copy.p_expected_version=nextExpectedVersion(r.result,copy);
+   s.add({owner,operationId,payload:copy,createdAt:Date.now()});
+   t.objectStore('carnets').put({owner,snapshot:carnet});
+  }catch(e){failure=e;t.abort();}};
+ });
+}
+export function readLocalCarnet(db,owner){
+ if(!owner)throw Error('owner required');
+ return new Promise((resolve,reject)=>{
+  const t=db.transaction('carnets','readonly'),r=t.objectStore('carnets').get(owner);
+  t.oncomplete=()=>resolve(r.result?.snapshot??null);
+  t.onabort=()=>reject(t.error||Error('read aborted'));
+ });
 }
