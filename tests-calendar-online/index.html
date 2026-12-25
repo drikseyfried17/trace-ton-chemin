@@ -71,5 +71,5 @@ async function syncTest(manual=true){
  catch(e){showSync('Sauvegarde locale — synchronisation à réessayer');if(manual)alert(e.message);}
  finally{saving=false;}
 }
-page='settings';render();connectTest(true);
+page='settings';render();if('serviceWorker' in navigator&&location.pathname.includes('/tests-calendar-online/'))navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});connectTest(true);
 </script></body></html>
