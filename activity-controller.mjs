@@ -1,4 +1,4 @@
-import {openQueue,readLocalCarnet,commitLocalActivity,drain,rpcOperation} from './sync-queue.mjs';
+import {openQueue,readLocalCarnet,commitLocalActivity,commitLocalBatch,drain,rpcOperation} from './sync-queue.mjs';
 import {activityOperation} from './activity-operation.mjs';
 // Controller for the isolated development interface; never falls back to whole-carnet writes.
 export async function createActivityController({owner,currentOwner,send}){
@@ -17,6 +17,13 @@ export async function createActivityController({owner,currentOwner,send}){
    const operationId=await commitLocalActivity(db,owner,snapshot,payload,revision);
    check();
    return {operationId,record:await readLocalCarnet(db,owner)};
+  }finally{busy=false;}
+ },
+ async commitBatch({snapshot,revision,operations}){
+  check();if(busy)throw Error('local commit busy');busy=true;
+  try{
+   const operationIds=await commitLocalBatch(db,owner,snapshot,operations,revision);
+   check();return {operationIds,record:await readLocalCarnet(db,owner)};
   }finally{busy=false;}
  },
  async commitPeriod({snapshot,revision,kind,date,version,payload}){
