@@ -104,10 +104,15 @@ export function acknowledgeActivity(db,owner,job,version){
   const t=db.transaction(['operations','carnets'],'readwrite'),ops=t.objectStore('operations'),c=t.objectStore('carnets');
   let failure;
   t.oncomplete=()=>resolve();t.onabort=()=>reject(failure||t.error||Error('acknowledgement aborted'));
-  const r=c.get(owner);
-  r.onsuccess=()=>{try{
-   if(r.result){const record=r.result;if(job.payload.p_kind){record.periodVersions??={};const k=operationKey(job.payload);record.periodVersions[k]=Math.max(record.periodVersions[k]??0,version);}else applyAcknowledgement(record.snapshot,job.payload.p_id,version);c.put(record);}
-   ops.delete(job.sequence);
+  const queued=ops.get(job.sequence);
+  queued.onsuccess=()=>{try{
+   if(!queued.result)return;
+   if(queued.result.owner!==owner||queued.result.operationId!==job.operationId)throw Error('acknowledgement mismatch');
+   const r=c.get(owner);
+   r.onsuccess=()=>{try{
+    if(r.result){const record=r.result;if(job.payload.p_kind){record.periodVersions??={};const k=operationKey(job.payload);record.periodVersions[k]=Math.max(record.periodVersions[k]??0,version);}else applyAcknowledgement(record.snapshot,job.payload.p_id,version);record.revision=nextLocalRevision(record,record.revision);c.put(record);}
+    ops.delete(job.sequence);
+   }catch(e){failure=e;t.abort();}};
   }catch(e){failure=e;t.abort();}};
  });
 }
