@@ -35,6 +35,10 @@ export async function enqueue(db,owner,payload){
 }
 export function pending(db,owner){if(!owner)throw new Error('owner required');return tx(db,'readonly',s=>s.index('owner').getAll(owner));}
 export async function drain(db,owner,send,currentOwner){
+ if(globalThis.navigator?.locks)return navigator.locks.request('trace-sync:'+db.name+':'+owner,()=>drainUnlocked(db,owner,send,currentOwner));
+ return drainUnlocked(db,owner,send,currentOwner);
+}
+async function drainUnlocked(db,owner,send,currentOwner){
  if(!owner||currentOwner()!==owner)throw new Error('account mismatch');
  const jobs=await pending(db,owner);
  for(const job of jobs){
@@ -42,7 +46,7 @@ export async function drain(db,owner,send,currentOwner){
   let result;
   try{result=await send({...job.payload,p_operation:job.operationId},owner);}catch(e){return {status:'pending',error:String(e)};}
   if(currentOwner()!==owner)return {status:'account_changed'};
-  if(result?.error){const message=result.error.message||String(result.error);return {status:/conflict|version mismatch|stale/i.test(message)?'conflict':'pending',error:message};}
+  if(result?.error){const message=result.error.message||String(result.error);return {status:/conflict|version mismatch|stale/i.test(message)?'conflict':'pending',error:message,operationId:job.operationId};}
   if(!Number.isSafeInteger(result?.data)||result.data!==job.payload.p_expected_version+1)return {status:'pending',error:'invalid acknowledgement'};
   await acknowledgeActivity(db,owner,job,result.data);
  }
