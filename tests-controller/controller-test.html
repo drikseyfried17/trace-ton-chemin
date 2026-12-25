@@ -1,0 +1,21 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test contrôleur activités</title><body><h1>Test local isolé</h1><p>Données fictives, aucun serveur connecté.</p><button id="add">Ajouter 1 h</button><button id="edit">Modifier la dernière activité à 90 min</button><button id="del">Supprimer la dernière activité</button><button id="reload">Relire le carnet</button><pre id="out"></pre><script type="module">
+import {createActivityController} from './activity-controller.mjs';
+import {openQueue,pending} from './sync-queue.mjs';
+const owner='controller-fixture-v1',month='2026-12',day='3';
+const ctl=await createActivityController({owner,currentOwner:()=>owner,send:()=>{throw Error('offline test only')}});
+const db=await openQueue();
+const out=document.querySelector('#out');
+let busy=false;
+async function show(){const r=await ctl.read();out.textContent=JSON.stringify({record:r,queue:await pending(db,owner)},null,2);}
+async function change(kind){if(busy)return;busy=true;try{
+ const r=await ctl.read(),snapshot=r?.snapshot??{name:'Fictif'};
+ const m=snapshot[month]??={days:{},recovery:{}},list=m.days[day]??=[];
+ let a;
+ if(kind==='add'){a={id:crypto.randomUUID(),version:0,type:0,min:60,b:{}};list.push(a);}
+ else{if(!list.length)throw Error('Aucune activité');a={...list.at(-1)};if(kind==='edit'){a.min=90;list[list.length-1]=a;}else list.pop();}
+ await ctl.commit({snapshot,revision:r?.revision??0,month,day,activity:a,deleted:kind==='del'});
+ await show();
+ }catch(e){out.textContent=String(e);}finally{busy=false;}}
+ for(const k of ['add','edit','del'])document.getElementById(k).onclick=()=>change(k);
+ document.getElementById('reload').onclick=show;await show();
+</script></body></html>
