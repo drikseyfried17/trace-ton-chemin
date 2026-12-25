@@ -40,7 +40,7 @@ function exportData(){if(!localAccess())return;let url=URL.createObjectURL(new B
 let reviewTimer;document.addEventListener('input',e=>{if(page==='review'&&[...F,...Q.map((_,i)=>'m'+i)].includes(e.target.id)){clearTimeout(reviewTimer);reviewTimer=setTimeout(()=>saveReview(),800);}});
 let controller=null,saving=false,revision=0,periodVersions={},committed={name:''},activeSaveDay=1,formOperations;
 function migrationOffer(){return '<section>Version de test en ligne — données fictives uniquement.</section>';}
-function cloudPanel(){return controller?'<section>Compte fictif connecté. <p id="syncState" role="status">'+syncLabel+'</p><button onclick="syncTest()">Synchroniser maintenant</button></section>':'<section>Compte de test uniquement.<input id="testpw" type="password" placeholder="Mot de passe test"><button onclick="connectTest()">Connexion</button></section>';}
+function cloudPanel(){return controller?'<section>Compte fictif connecté. <button onclick="disconnectTest()">Se déconnecter</button><p id="syncState" role="status">'+syncLabel+'</p><button onclick="syncTest()">Synchroniser maintenant</button></section>':'<section>Compte de test uniquement.<input id="testpw" type="password" placeholder="Mot de passe test"><button onclick="connectTest()">Connexion</button></section>';}
 let remoteClient,remoteOwner=null,syncTimer,syncLabel='Vérification en cours…';
 function scheduleSync(delay=700){clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncTest(false),delay);}
 function showSync(label){syncLabel=label;const el=$('syncState');if(el)el.textContent=label;}
@@ -61,6 +61,17 @@ async function connectTest(resume=false){
  await reloadTest();localStorage.setItem('trace-calendar-test-offline-owner',remoteOwner);page='home';render();scheduleSync();
  }catch(e){remoteOwner=null;controller?.close();controller=null;alert('Connexion impossible : '+e.message);}
  finally{saving=false;}
+}
+async function disconnectTest(){
+ if(saving||!controller)return;
+ if(!confirm('Se déconnecter ? Les modifications locales en attente seront conservées sur cet appareil.'))return;
+ saving=true;clearTimeout(syncTimer);
+ localStorage.removeItem('trace-calendar-test-offline-owner');
+ remoteOwner=null;controller.close();controller=null;
+ db={name:''};committed={name:''};revision=0;periodVersions={};
+ try{if(remoteClient){const {error}=await remoteClient.auth.signOut({scope:'local'});if(error)throw error;}}
+ catch(e){alert('Déconnexion locale effectuée. La session en ligne doit être vérifiée.');}
+ finally{localStorage.removeItem('trace-calendar-online-test-auth');remoteClient=null;page='settings';saving=false;render();}
 }
 async function reloadTest(){const record=await controller.read();db=record.snapshot;committed=structuredClone(db);revision=record.revision;periodVersions=record.periodVersions;}
 async function syncTest(manual=true){
