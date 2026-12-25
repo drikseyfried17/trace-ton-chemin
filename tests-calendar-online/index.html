@@ -69,7 +69,7 @@ async function syncTest(manual=true){
  if(saving||$('modal').open||page==='review'){if(manual)alert('Termine la saisie avant de synchroniser.');scheduleSync(2000);return;}
  if(!navigator.onLine){showSync('Hors connexion — sauvegarde locale');return;}
  saving=true;showSync('Synchronisation en cours…');
- try{const result=await controller.sync();await reloadTest();const ok=result.status==='complete';showSync(ok?'Synchronisation terminée':'En attente — '+(result.error||result.status));if(manual)alert(syncLabel);}
+ try{const result=await controller.sync();const ok=result.status==='complete';const changed=ok?await controller.pull():false;await reloadTest();if(changed)render();showSync(ok?'Synchronisation terminée':'En attente — '+(result.error||result.status));if(manual)alert(syncLabel);}
  catch(e){showSync('Sauvegarde locale — synchronisation à réessayer');if(manual)alert(e.message);}
  finally{saving=false;}
 }
