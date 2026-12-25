@@ -75,3 +75,12 @@ export async function migrationTicket(owner,raw,storage){
  if(storage.getItem(k)!==id)throw Error('migration ticket not persisted');
  return id;
 }
+
+// Only import explicit exports, never scan another account's browser storage.
+export function parseLegacyExport(text){
+ const doc=JSON.parse(text);
+ if(!doc||![1,2,3,3.1,3.2,3.3,3.4,3.5,3.6].includes(doc.version)||!doc.carnet)throw Error('Format de sauvegarde non reconnu');
+ const model=prepareLegacy(doc.carnet);
+ if(model.issues.length)throw Error('Le carnet contient des données à vérifier');
+ return {raw:model.archive,summary:{name:model.name,activities:model.activities.length,minutes:model.activities.reduce((n,a)=>n+(a.minutes??0),0),months:model.months.length,recovery:model.recovery.length}};
+}
