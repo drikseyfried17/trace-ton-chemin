@@ -84,3 +84,14 @@ export function parseLegacyExport(text){
  if(model.issues.length)throw Error('Le carnet contient des données à vérifier');
  return {raw:model.archive,summary:{name:model.name,activities:model.activities.length,minutes:model.activities.reduce((n,a)=>n+(a.minutes??0),0),months:model.months.length,recovery:model.recovery.length}};
 }
+
+// Refuse migration while local work is waiting; refresh only after exact readback.
+export async function importConfirmedExport({client,owner,text,storage,controller,confirmed}){
+ if(confirmed!==true)return {status:'confirmation_required'};
+ const {raw,summary}=parseLegacyExport(text);
+ const before=await controller.read();
+ if(before?.pending?.length||before?.pendingCount>0)return {status:'local_pending'};
+ const ticket=await migrationTicket(owner,raw,storage);
+ const result=await migrateLegacy(client,owner,raw,ticket);
+ return {...result,summary};
+}
