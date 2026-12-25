@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {prepareLegacy} from './legacy-conversion.mjs';
-import {verifyMigration,planLegacyMerge,resolveMergePlan,parseLegacyExport} from './legacy-migration.mjs';
+import {importConfirmedExport,migrateLegacy,verifyMigration,planLegacyMerge,resolveMergePlan,parseLegacyExport} from './legacy-migration.mjs';
 import {nextLocalRevision,nextExpectedVersion} from './sync-queue.mjs';
 const raw={name:'Test','2026-12':{days:{3:[{type:0,min:60},{type:0,min:60},{type:2,min:90,b:{score:'6/4 6/3',q0:4}}]},goal:'Service',recovery:{3:{actions:['Automassage']}}}};
 const m=prepareLegacy(raw);
@@ -16,3 +16,14 @@ assert.throws(()=>parseLegacyExport('{"version":99,"carnet":{}}'));
 assert.equal(nextLocalRevision({revision:2},2),3);assert.throws(()=>nextLocalRevision({revision:3},2));
 assert.equal(nextExpectedVersion([{payload:{p_id:'a',p_expected_version:0}}],{p_id:'a',p_expected_version:0}),1);
 console.log('Regression checks passed');
+
+const blocked=await importConfirmedExport({confirmed:false});
+assert.equal(blocked.status,'confirmation_required');
+const waiting=await importConfirmedExport({confirmed:true,text:JSON.stringify({version:3.6,carnet:raw}),controller:{pendingCount:async()=>2}});
+assert.equal(waiting.status,'local_pending');
+const denied=await migrateLegacy({auth:{getSession:async()=>({data:{session:{user:{id:'other'}}}})},rpc:()=>{throw Error('must not call')}},'owner',raw,'ticket').then(()=>false,()=>true);
+assert.equal(denied,true);
+const mock={auth:{getSession:async()=>({data:{session:{user:{id:'owner'}}}})},rpc:async name=>name==='import_legacy'?{data:{status:'imported'}}:{data:remote}};
+assert.equal((await migrateLegacy(mock,'owner',raw,'ticket')).status,'verified');
+mock.rpc=async name=>name==='import_legacy'?{data:{status:'imported'}}:{data:{...remote,activities:[]}};
+assert.equal((await migrateLegacy(mock,'owner',raw,'ticket')).status,'verify_required');
