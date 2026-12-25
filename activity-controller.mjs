@@ -9,6 +9,7 @@ export async function createActivityController({owner,currentOwner,send}){
  return {
  async initialize(snapshot,periodVersions){check();if(busy)throw Error('local commit busy');busy=true;try{const inserted=await initializeRemoteCarnet(db,owner,snapshot,periodVersions);check();return inserted;}finally{busy=false;}},
  async refresh(fetchModel){check();if(busy)return false;busy=true;try{if((await pending(db,owner)).length)return false;const before=await readLocalCarnet(db,owner);if(!before)return false;const model=await fetchModel();check();return await replaceCleanCarnet(db,owner,before.revision,model.db,model.periodVersions);}finally{busy=false;}},
+ async pendingCount(){check();const jobs=await pending(db,owner);check();return jobs.length;},
  async read(){check();const record=await readLocalCarnet(db,owner);check();return record;},
  async commit({snapshot,revision,month,day,activity,deleted=false}){
   check();
